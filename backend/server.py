@@ -180,6 +180,11 @@ SPORTS_MAP = {
     "nhl": "icehockey_nhl"
 }
 
+# Simple in-memory cache for odds (60s TTL to protect free tier quota)
+import asyncio
+_odds_cache = {}
+_ODDS_CACHE_TTL = 60  # seconds
+
 MOCK_ODDS = [
     {"id": "mock1", "sport_key": "basketball_nba", "sport_title": "NBA", "home_team": "Los Angeles Lakers", "away_team": "Boston Celtics", "commence_time": (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat(), "bookmakers": [{"key": "fanduel", "title": "FanDuel", "markets": [{"key": "h2h", "outcomes": [{"name": "Los Angeles Lakers", "price": -150}, {"name": "Boston Celtics", "price": 130}]}, {"key": "spreads", "outcomes": [{"name": "Los Angeles Lakers", "price": -110, "point": -3.5}, {"name": "Boston Celtics", "price": -110, "point": 3.5}]}, {"key": "totals", "outcomes": [{"name": "Over", "price": -110, "point": 224.5}, {"name": "Under", "price": -110, "point": 224.5}]}]}]},
     {"id": "mock2", "sport_key": "basketball_nba", "sport_title": "NBA", "home_team": "Golden State Warriors", "away_team": "Milwaukee Bucks", "commence_time": (datetime.now(timezone.utc) + timedelta(hours=5)).isoformat(), "bookmakers": [{"key": "draftkings", "title": "DraftKings", "markets": [{"key": "h2h", "outcomes": [{"name": "Golden State Warriors", "price": 120}, {"name": "Milwaukee Bucks", "price": -140}]}, {"key": "spreads", "outcomes": [{"name": "Golden State Warriors", "price": -110, "point": 2.5}, {"name": "Milwaukee Bucks", "price": -110, "point": -2.5}]}, {"key": "totals", "outcomes": [{"name": "Over", "price": -105, "point": 231.5}, {"name": "Under", "price": -115, "point": 231.5}]}]}]},
@@ -194,6 +199,13 @@ async def get_odds(sport: Optional[str] = None, request: Request = None):
     user = await get_current_user(request)
     api_key = os.environ.get("THE_ODDS_API_KEY", "demo")
     
+    cache_key = sport or "all"
+    # Check cache
+    if cache_key in _odds_cache:
+        cached_time, cached_data = _odds_cache[cache_key]
+        if (datetime.now(timezone.utc) - cached_time).total_seconds() < _ODDS_CACHE_TTL:
+            return cached_data
+    
     if api_key and api_key != "demo":
         try:
             sport_key = SPORTS_MAP.get(sport, "") if sport else ""
@@ -204,16 +216,24 @@ async def get_odds(sport: Optional[str] = None, request: Request = None):
                 async with httpx.AsyncClient() as client_http:
                     resp = await client_http.get(url, params=params, timeout=10)
                     if resp.status_code == 200:
-                        return resp.json()
+                        data = resp.json()
+                        _odds_cache[cache_key] = (datetime.now(timezone.utc), data)
+                        remaining = resp.headers.get("x-requests-remaining", "?")
+                        logger.info(f"Odds API: {sport_key} - {len(data)} games, {remaining} requests remaining")
+                        return data
             else:
                 all_odds = []
-                for key in SPORTS_MAP.values():
-                    url = f"https://api.the-odds-api.com/v4/sports/{key}/odds"
-                    async with httpx.AsyncClient() as client_http:
-                        resp = await client_http.get(url, params=params, timeout=10)
-                        if resp.status_code == 200:
-                            all_odds.extend(resp.json())
+                tasks = []
+                async with httpx.AsyncClient() as client_http:
+                    for key in SPORTS_MAP.values():
+                        url = f"https://api.the-odds-api.com/v4/sports/{key}/odds"
+                        tasks.append(client_http.get(url, params=params, timeout=10))
+                    results = await asyncio.gather(*tasks, return_exceptions=True)
+                    for r in results:
+                        if not isinstance(r, Exception) and r.status_code == 200:
+                            all_odds.extend(r.json())
                 if all_odds:
+                    _odds_cache[cache_key] = (datetime.now(timezone.utc), all_odds)
                     return all_odds
         except Exception as e:
             logger.warning(f"Odds API error: {e}, falling back to mock data")
