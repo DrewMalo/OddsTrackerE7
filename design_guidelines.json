@@ -1,0 +1,103 @@
+{
+  "theme": "dark",
+  "archetype": "2_performance_pro",
+  "domain": "Sports Betting Analytics SaaS",
+  "colors": {
+    "background": "#0A0A0A",
+    "surface": "#141414",
+    "surface_glass": "rgba(10, 10, 10, 0.6)",
+    "text_primary": "#FFFFFF",
+    "text_secondary": "#A1A1AA",
+    "primary": "#007AFF",
+    "primary_hover": "#3395FF",
+    "success": "#00FF66",
+    "danger": "#FF3B30",
+    "border": "#262626",
+    "border_focus": "#007AFF",
+    "accent_neon": "#00FF66"
+  },
+  "typography": {
+    "headings": "Barlow Condensed",
+    "body": "Manrope",
+    "mono": "JetBrains Mono",
+    "sizes": {
+      "h1": "text-5xl sm:text-6xl uppercase tracking-tighter font-black",
+      "h2": "text-3xl sm:text-4xl uppercase tracking-tight font-bold",
+      "h3": "text-xl sm:text-2xl uppercase tracking-tight font-bold",
+      "h4": "text-lg sm:text-xl font-bold",
+      "body": "text-sm sm:text-base font-medium",
+      "small": "text-xs uppercase tracking-[0.2em] font-bold"
+    }
+  },
+  "layout_and_spacing": {
+    "philosophy": "Control Room density for dashboard, Tetris grid for marketing.",
+    "dashboard_grid": "grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4",
+    "marketing_grid": "grid grid-cols-1 md:grid-cols-8 lg:grid-cols-12 gap-8",
+    "container_padding": "p-6 sm:p-8",
+    "border_radius": "rounded-none sm:rounded-sm",
+    "surface_style": "flat solid surfaces with 1px sharp inner borders. No soft shadows. Use drop-shadow for neon glows."
+  },
+  "components": {
+    "buttons": {
+      "primary": "bg-[#007AFF] text-white font-bold uppercase tracking-wide hover:bg-[#3395FF] transition-colors rounded-none px-6 py-3",
+      "secondary": "bg-transparent border border-[#262626] text-white hover:border-[#007AFF] hover:text-[#007AFF] transition-all rounded-none px-6 py-3",
+      "success_bet": "bg-[#00FF66] text-black font-black uppercase tracking-wide hover:bg-[#33FF85] transition-colors rounded-none px-6 py-3"
+    },
+    "cards": {
+      "default": "bg-[#141414] border border-[#262626] rounded-sm p-6",
+      "pricing": "relative bg-[#141414] border border-[#262626] rounded-sm p-8 overflow-hidden hover:border-[#007AFF] transition-all",
+      "parlay_item": "bg-[#0A0A0A] border-l-4 border-l-[#00FF66] border border-[#262626] p-4 flex justify-between items-center"
+    },
+    "header": {
+      "style": "sticky top-0 z-50 backdrop-blur-xl bg-black/60 border-b border-white/10 saturate-150"
+    },
+    "inputs": {
+      "default": "bg-[#0A0A0A] border border-[#262626] text-white px-4 py-2 focus:ring-1 focus:ring-[#007AFF] focus:border-[#007AFF] rounded-none transition-all placeholder:text-[#A1A1AA]"
+    }
+  },
+  "motion_and_interactions": {
+    "hover_states": "Hard color shifts, 1px borders becoming neon, slight lift (-translate-y-1)",
+    "transitions": "transition-all duration-200 ease-out",
+    "active_states": "scale-[0.98] ring-2 ring-inset ring-[#007AFF]"
+  },
+  "media_and_images": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1762445964939-123200d655ee?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MDV8MHwxfHNlYXJjaHwyfHxzdGFkaXVtJTIwbGlnaHRzJTIwbmlnaHR8ZW58MHx8fHwxNzc3OTIyMTE0fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Stadium floodlight against a clear blue sky, used for marketing hero with black/60 overlay."
+    },
+    "dashboard_texture": {
+      "url": "https://images.unsplash.com/photo-1776160043138-52e2cf9c6e4e?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA2MDV8MHwxfHNlYXJjaHwzfHxzdGFkaXVtJTIwbGlnaHRzJTIwbmlnaHR8ZW58MHx8fHwxNzc3OTIyMTE0fDA&ixlib=rb-4.1.0&q=85",
+      "description": "Blurry lights streak across a dark stadium field, subtle background image for specific cards or AI assistant empty state. Low opacity."
+    },
+    "pricing_background": {
+      "url": "https://images.pexels.com/photos/15166530/pexels-photo-15166530.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "description": "Captivating geometric neon patterns in black and white, to be heavily tinted dark."
+    },
+    "auth_split_image": {
+      "url": "https://images.unsplash.com/photo-1765301657537-1b0ea5325867?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwxfHxiYXNrZXRiYWxsJTIwY291cnQlMjBhY3Rpb24lMjBkYXJrfGVufDB8fHx8MTc3NzkyMjExNHww&ixlib=rb-4.1.0&q=85",
+      "description": "Men playing basketball on an outdoor court, for the login/register split screen."
+    }
+  },
+  "icons_library": "@phosphor-icons/react",
+  "specific_features": {
+    "dashboard_live_odds": "Use JetBrains Mono for all numbers/odds to ensure tabular alignment. Flash background slightly green/red when odds change.",
+    "parlay_builder": "Use 'Grid Borders' look. Items snap together perfectly. High-contrast neon green for total payout calculation.",
+    "bet_slip_tracker": "Sticky sidebar or pull-out drawer. Must always be visible on desktop. Use pure white text for bet names, muted gray for details.",
+    "ai_assistant": "Floating chat or dedicated tab. Use 'Retro-Futurism' terminal look for the chat bubbles to emphasize 'analytical AI' over 'friendly chatbot'. Green glowing cursor effect.",
+    "data_visualization": "Use Recharts. No standard charts, use area charts with gradients dipping into transparency. Color: #007AFF and #00FF66."
+  },
+  "accessibility": {
+    "contrast": "Ensure pure white text on deep obsidian meets 4.5:1. Use muted grays (#A1A1AA) for secondary text but never lower contrast than that.",
+    "focus": "All interactive elements must have focus:ring-2 focus:ring-[#007AFF] focus:outline-none.",
+    "testing": "All buttons, links, form inputs must include data-testid attributes (e.g., data-testid='place-bet-button')."
+  },
+  "instructions_to_main_agent": [
+    "Use pure HTML + Tailwind for marketing pages, avoid generic Shadcn layout components. Implement heavy asymmetry.",
+    "For the dashboard, strictly adhere to the 'Control Room' dense grid.",
+    "Never use 'Inter' font. Import Barlow Condensed, Manrope, and JetBrains Mono.",
+    "Ensure the hero image has a heavy bg-black/70 overlay to maintain text contrast.",
+    "Apply 'data-testid' to all interactive elements for robust testing.",
+    "Override default Shadcn styles to be flat, rectangular (rounded-none or sm), with 1px border. No soft shadows.",
+    "Install @phosphor-icons/react for the dense dashboard."
+  ]
+}
