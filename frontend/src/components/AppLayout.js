@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { Link, useLocation } from 'react-router-dom';
-import { House, Lightning, ListChecks, Robot, CreditCard, SignOut, List } from '@phosphor-icons/react';
+import { House, Lightning, ListChecks, Robot, CreditCard, SignOut, List, ChartLine } from '@phosphor-icons/react';
 
 export default function AppLayout({ children }) {
   const { user, logout } = useAuth();
@@ -12,6 +12,7 @@ export default function AppLayout({ children }) {
     { path: '/dashboard', label: 'Dashboard', icon: House },
     { path: '/parlay-builder', label: 'Parlay Builder', icon: Lightning },
     { path: '/bet-tracker', label: 'Bet Tracker', icon: ListChecks },
+    { path: '/analytics', label: 'Analytics', icon: ChartLine },
     { path: '/ai-assistant', label: 'AI Assistant', icon: Robot },
     { path: '/pricing', label: 'Subscription', icon: CreditCard },
   ];

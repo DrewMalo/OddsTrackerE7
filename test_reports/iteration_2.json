@@ -1,0 +1,45 @@
+{
+  "summary": "Validated new features: (1) Live Odds API with real key - confirmed NBA returns 4 real games (Knicks/76ers, Spurs/Timberwolves, etc.), MLB returns 22 real games (Rockies/Mets, etc.), and IDs are real hex strings (not mock1/mock2). (2) New /api/analytics endpoint - validated complete response structure (cumulative_pl, sport_breakdown, market_breakdown, parlay_stats, current_streak, total_resolved) and that it correctly updates when bets are marked won/lost. (3) Analytics frontend page renders all 5 Recharts charts (pl-chart, sport-chart, market-chart, sport-profit-table, parlay-analytics) when resolved bets exist; shows no-data empty state otherwise - both paths verified. (4) Sidebar nav-analytics link works. (5) Dashboard and Parlay Builder both display live team names from the real Odds API. Backend: 23/23 pytest cases pass (8 new tests added for live odds filtering and analytics).",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "GET /api/odds", "issue": "When sport filter is not passed, code iterates ALL sports sequentially (4 HTTP calls) burning free-tier quota (500 req/mo). Should fetch in parallel with asyncio.gather, or cache in MongoDB with TTL, especially since Odds API also returns x-requests-remaining header we could log."},
+      {"endpoint": "GET /api/analytics", "issue": "cumulative_pl entries ordered by created_at ASC but all resolved bets from same day collapse into identical 'date' field - chart x-axis will show duplicates when many same-day bets exist. Consider including time or running index."},
+      {"endpoint": "GET /api/analytics", "issue": "market_breakdown win_rate divides by (won+lost) ignoring pending; if market has zero resolved, returns 0.0% which may mislead. UI should distinguish 'no data' vs '0%'."},
+      {"endpoint": "POST /api/auth/login (pre-existing from iter_1)", "issue": "Brute-force lockout refreshes locked_until on every additional failed attempt after threshold - sliding lock."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "AnalyticsPage streak card", "issues": ["When streak_type is 'none' (no resolved bets), card shows TrendDown icon in red - misleading. Should show neutral state icon/color."]},
+      {"screen": "AnalyticsPage sport bar chart", "issues": ["X-axis labels use raw 'nba'/'mlb' strings instead of SPORT_LABELS mapping on some charts - minor inconsistency. sport-chart already maps via .label, sport-profit-table also maps, but confirm for all future sports added."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Parallelize /api/odds calls with asyncio.gather or add MongoDB caching to preserve Odds API quota.",
+    "(Optional) Improve cumulative_pl date granularity to avoid same-day collapses on chart.",
+    "(Optional) Neutral styling for streak card when no resolved bets."
+  ],
+  "critical_code_review_comments": [
+    "server.py is now 736 lines - past the recommended 700 threshold. Suggest splitting into routers/auth.py, routers/odds.py, routers/parlays.py, routers/bets.py, routers/chat.py, routers/payments.py, routers/analytics.py.",
+    "Odds API: 4 sequential HTTP calls for unfiltered /api/odds is wasteful. Use asyncio.gather for parallel fetches AND implement MongoDB cache (e.g., 60s TTL) to protect the 500-req/mo free quota.",
+    "THE_ODDS_API_KEY hardcoded fallback to 'demo' and silently falls back to mock on any exception - OK for resilience, but log WARN only (already does) and also include remaining quota header to aid monitoring.",
+    "/api/analytics does two full collection scans (bet_slips + parlays) without pagination; acceptable for current scale but needs server-side aggregation ($group) once user volume grows.",
+    "Frontend AnalyticsPage uses @phosphor-icons/react imports (TrendUp, TrendDown) - confirm these are valid exports in the installed version (current renders fine in test, so OK)."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "admin@parlaypro.com / admin123 (works)",
+  "seed_data_creation": "Pytest + manual curl created a handful of bets and parlays under admin user for analytics population; TEST_ prefixed bet in test_analytics_updates_after_bet_resolution auto-deletes. Manual bets created via curl during UI validation were not cleaned up (2 NBA won + 1 MLB lost).",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "23 backend tests in /app/backend/tests/backend_test.py covering auth, live odds (nba/mlb/nfl filters + structure), analytics (structure + state update + auth), parlays, bets, chat, plans, stats. Live Odds API is REAL (not mocked) - confirmed returning genuine team names (Knicks, Yankees, Rockies, Timberwolves, etc.). Analytics page has 5 chart testids: pl-chart, sport-chart, market-chart, sport-profit-table, parlay-analytics. pl-chart only renders when resolved (won/lost) bets exist. Sidebar nav testid: nav-analytics."
+}

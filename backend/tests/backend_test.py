@@ -36,7 +36,7 @@ class TestAuth:
 
     def test_register_duplicate_email(self):
         r = requests.post(f"{BASE_URL}/api/auth/register", json={
-            "email": ADMIN_EMAIL, "password": "x", "name": "Dup"
+            "email": ADMIN_EMAIL, "password": "somepass123", "name": "Dup"
         })
         assert r.status_code == 400
 
@@ -86,8 +86,91 @@ class TestOdds:
         for g in data:
             assert g["sport_key"] == "americanfootball_nfl"
 
+    def test_get_odds_filtered_nba(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/odds?sport=nba")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+        for g in data:
+            assert g["sport_key"] == "basketball_nba"
+        # Should be live data (not mock ids like mock1/mock2) when API key set
+        if data:
+            ids = [g.get("id") for g in data]
+            assert not all(i.startswith("mock") for i in ids), "Expected live NBA odds but got only mock data"
+
+    def test_get_odds_filtered_mlb(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/odds?sport=mlb")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+        for g in data:
+            assert g["sport_key"] == "baseball_mlb"
+
+    def test_get_odds_live_has_bookmakers(self, admin_session):
+        """Verify live odds have expected structure (home_team, away_team, bookmakers with markets)."""
+        r = admin_session.get(f"{BASE_URL}/api/odds?sport=nba")
+        assert r.status_code == 200
+        data = r.json()
+        if data:
+            g = data[0]
+            assert "home_team" in g and "away_team" in g
+            assert "commence_time" in g
+            assert isinstance(g.get("bookmakers", []), list)
+
     def test_get_odds_unauthenticated(self):
         r = requests.get(f"{BASE_URL}/api/odds")
+        assert r.status_code == 401
+
+
+# ============ ANALYTICS TESTS ============
+class TestAnalytics:
+    def test_analytics_structure(self, admin_session):
+        r = admin_session.get(f"{BASE_URL}/api/analytics")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        for key in ["cumulative_pl", "sport_breakdown", "market_breakdown", "parlay_stats", "current_streak", "total_resolved"]:
+            assert key in data, f"Missing key: {key}"
+        assert isinstance(data["cumulative_pl"], list)
+        assert isinstance(data["sport_breakdown"], list)
+        assert isinstance(data["market_breakdown"], list)
+        assert isinstance(data["parlay_stats"], dict)
+        assert "total" in data["parlay_stats"]
+        assert "type" in data["current_streak"] and "count" in data["current_streak"]
+
+    def test_analytics_updates_after_bet_resolution(self, admin_session):
+        """Create a bet, mark it won, and verify analytics reflects the change."""
+        # Capture baseline
+        r0 = admin_session.get(f"{BASE_URL}/api/analytics")
+        baseline_resolved = r0.json().get("total_resolved", 0)
+
+        # Create a bet
+        payload = {
+            "game_id": "mock-analytics-test", "sport": "nba",
+            "home_team": "TEST_Home", "away_team": "TEST_Away",
+            "market": "h2h", "pick": "TEST_Home", "odds": 150, "stake": 10
+        }
+        r1 = admin_session.post(f"{BASE_URL}/api/bets", json=payload)
+        assert r1.status_code == 200
+        bet_id = r1.json()["id"]
+
+        # Mark as won
+        r2 = admin_session.patch(f"{BASE_URL}/api/bets/{bet_id}", json={"status": "won"})
+        assert r2.status_code == 200
+
+        # Verify analytics increased
+        r3 = admin_session.get(f"{BASE_URL}/api/analytics")
+        assert r3.status_code == 200
+        data = r3.json()
+        assert data["total_resolved"] == baseline_resolved + 1
+        # Sport breakdown should include nba
+        sports = [s["sport"] for s in data["sport_breakdown"]]
+        assert "nba" in sports
+
+        # Cleanup
+        admin_session.delete(f"{BASE_URL}/api/bets/{bet_id}")
+
+    def test_analytics_unauthenticated(self):
+        r = requests.get(f"{BASE_URL}/api/analytics")
         assert r.status_code == 401
 
 

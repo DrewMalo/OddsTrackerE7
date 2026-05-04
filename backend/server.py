@@ -588,6 +588,107 @@ async def get_user_stats(request: Request):
         "net_pl": net_pl
     }
 
+# ============ ANALYTICS ENDPOINT ============
+@api_router.get("/analytics")
+async def get_analytics(request: Request):
+    user = await get_current_user(request)
+    uid = user["_id"]
+    
+    # Get all resolved bets sorted by date
+    all_bets = await db.bet_slips.find(
+        {"user_id": uid, "status": {"$in": ["won", "lost"]}},
+        {"_id": 0}
+    ).sort("created_at", 1).to_list(1000)
+    
+    # Get all bets for sport breakdown
+    all_bets_full = await db.bet_slips.find({"user_id": uid}, {"_id": 0}).to_list(1000)
+    
+    # Build cumulative P/L over time
+    cumulative_pl = []
+    running_total = 0
+    for bet in all_bets:
+        if bet["status"] == "won":
+            running_total += bet.get("potential_payout", 0) - bet.get("stake", 0)
+        else:
+            running_total -= bet.get("stake", 0)
+        cumulative_pl.append({
+            "date": bet.get("created_at", "")[:10],
+            "pl": round(running_total, 2),
+            "bet": f"{bet.get('pick', '')} ({bet.get('status', '')})"
+        })
+    
+    # Sport breakdown
+    sport_stats = {}
+    for bet in all_bets_full:
+        sport = bet.get("sport", "unknown")
+        if sport not in sport_stats:
+            sport_stats[sport] = {"total": 0, "won": 0, "lost": 0, "pending": 0, "profit": 0}
+        sport_stats[sport]["total"] += 1
+        sport_stats[sport][bet.get("status", "pending")] += 1
+        if bet.get("status") == "won":
+            sport_stats[sport]["profit"] += bet.get("potential_payout", 0) - bet.get("stake", 0)
+        elif bet.get("status") == "lost":
+            sport_stats[sport]["profit"] -= bet.get("stake", 0)
+    
+    sport_breakdown = [
+        {"sport": k, "total": v["total"], "won": v["won"], "lost": v["lost"], "pending": v["pending"], "profit": round(v["profit"], 2)}
+        for k, v in sport_stats.items()
+    ]
+    
+    # Market breakdown (h2h, spreads, totals)
+    market_stats = {}
+    for bet in all_bets_full:
+        market = bet.get("market", "unknown")
+        if market not in market_stats:
+            market_stats[market] = {"total": 0, "won": 0, "lost": 0}
+        market_stats[market]["total"] += 1
+        if bet.get("status") in ["won", "lost"]:
+            market_stats[market][bet.get("status")] += 1
+    
+    market_breakdown = [
+        {"market": k, "total": v["total"], "won": v["won"], "lost": v["lost"], 
+         "win_rate": round(v["won"] / (v["won"] + v["lost"]) * 100, 1) if (v["won"] + v["lost"]) > 0 else 0}
+        for k, v in market_stats.items()
+    ]
+    
+    # Parlay analytics
+    all_parlays = await db.parlays.find({"user_id": uid}, {"_id": 0}).to_list(500)
+    parlay_stats = {
+        "total": len(all_parlays),
+        "won": sum(1 for p in all_parlays if p.get("status") == "won"),
+        "lost": sum(1 for p in all_parlays if p.get("status") == "lost"),
+        "pending": sum(1 for p in all_parlays if p.get("status") == "pending"),
+        "total_staked": round(sum(p.get("stake", 0) for p in all_parlays), 2),
+        "total_won": round(sum(p.get("potential_payout", 0) for p in all_parlays if p.get("status") == "won"), 2),
+        "avg_legs": round(sum(len(p.get("legs", [])) for p in all_parlays) / max(len(all_parlays), 1), 1)
+    }
+    
+    # Recent results (last 20)
+    recent_bets = await db.bet_slips.find(
+        {"user_id": uid, "status": {"$in": ["won", "lost"]}},
+        {"_id": 0}
+    ).sort("created_at", -1).to_list(20)
+    
+    streak = 0
+    streak_type = None
+    for bet in recent_bets:
+        if streak_type is None:
+            streak_type = bet["status"]
+            streak = 1
+        elif bet["status"] == streak_type:
+            streak += 1
+        else:
+            break
+    
+    return {
+        "cumulative_pl": cumulative_pl,
+        "sport_breakdown": sport_breakdown,
+        "market_breakdown": market_breakdown,
+        "parlay_stats": parlay_stats,
+        "current_streak": {"type": streak_type or "none", "count": streak},
+        "total_resolved": len(all_bets)
+    }
+
 # ============ STARTUP ============
 @app.on_event("startup")
 async def startup():
