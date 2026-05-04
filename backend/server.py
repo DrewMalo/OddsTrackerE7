@@ -80,7 +80,7 @@ async def get_current_user(request: Request) -> dict:
 # ============ AUTH MODELS ============
 class RegisterRequest(BaseModel):
     email: str
-    password: str
+    password: str = Field(min_length=6)
     name: str
 
 class LoginRequest(BaseModel):
