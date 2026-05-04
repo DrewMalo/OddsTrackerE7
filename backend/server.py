@@ -244,6 +244,65 @@ async def get_odds(sport: Optional[str] = None, request: Request = None):
         return [g for g in MOCK_ODDS if g["sport_key"] == sport_key]
     return MOCK_ODDS
 
+# ============ PLAYER PROPS ENDPOINT ============
+PROP_MARKETS = "player_points,player_rebounds,player_assists,player_threes,player_blocks_steals"
+_props_cache = {}
+_PROPS_CACHE_TTL = 120  # 2 min cache for props
+
+@api_router.get("/props/{sport}")
+async def get_player_props(sport: str, request: Request):
+    user = await get_current_user(request)
+    api_key = os.environ.get("THE_ODDS_API_KEY", "demo")
+    
+    if api_key == "demo":
+        return []
+    
+    sport_key = SPORTS_MAP.get(sport, "")
+    if not sport_key:
+        raise HTTPException(status_code=400, detail="Invalid sport")
+    
+    cache_key = f"props_{sport}"
+    if cache_key in _props_cache:
+        cached_time, cached_data = _props_cache[cache_key]
+        if (datetime.now(timezone.utc) - cached_time).total_seconds() < _PROPS_CACHE_TTL:
+            return cached_data
+    
+    try:
+        # First get events
+        async with httpx.AsyncClient() as client_http:
+            events_url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/events"
+            events_resp = await client_http.get(events_url, params={"apiKey": api_key}, timeout=10)
+            if events_resp.status_code != 200:
+                return []
+            events = events_resp.json()
+        
+        # Get props for each event (limit to first 4 to conserve API calls)
+        all_props = []
+        async with httpx.AsyncClient() as client_http:
+            tasks = []
+            for event in events[:4]:
+                url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/events/{event['id']}/odds"
+                params = {"apiKey": api_key, "regions": "us,us2", "markets": PROP_MARKETS, "oddsFormat": "american"}
+                tasks.append(client_http.get(url, params=params, timeout=10))
+            
+            results = await asyncio.gather(*tasks, return_exceptions=True)
+            for r in results:
+                if isinstance(r, Exception) or r.status_code != 200:
+                    continue
+                event_data = r.json()
+                if event_data.get("bookmakers"):
+                    all_props.append(event_data)
+        
+        if all_props:
+            _props_cache[cache_key] = (datetime.now(timezone.utc), all_props)
+            remaining = events_resp.headers.get("x-requests-remaining", "?")
+            logger.info(f"Props API: {sport_key} - {len(all_props)} events with props, {remaining} requests remaining")
+        
+        return all_props
+    except Exception as e:
+        logger.warning(f"Props API error: {e}")
+        return []
+
 # ============ PARLAY MODELS & ENDPOINTS ============
 class ParlayLeg(BaseModel):
     game_id: str

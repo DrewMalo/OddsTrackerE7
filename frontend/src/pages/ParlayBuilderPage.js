@@ -48,11 +48,17 @@ export default function ParlayBuilderPage() {
   const [stake, setStake] = useState(10);
   const [parlays, setParlays] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [sportFilter, setSportFilter] = useState('all');
+  const [sportFilter, setSportFilter] = useState('nba');
+  const [viewTab, setViewTab] = useState('games'); // 'games' or 'props'
+  const [props, setProps] = useState([]);
+  const [propsLoading, setPropsLoading] = useState(false);
 
   useEffect(() => {
     fetchOdds();
     fetchParlays();
+    if (sportFilter !== 'all') {
+      fetchProps();
+    }
   }, [sportFilter]);
 
   const fetchOdds = async () => {
@@ -66,6 +72,19 @@ export default function ParlayBuilderPage() {
     }
   };
 
+  const fetchProps = async () => {
+    if (sportFilter === 'all') return;
+    setPropsLoading(true);
+    try {
+      const res = await axios.get(`${API}/api/props/${sportFilter}`, { withCredentials: true });
+      setProps(res.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setPropsLoading(false);
+    }
+  };
+
   const fetchParlays = async () => {
     try {
       const res = await axios.get(`${API}/api/parlays`, { withCredentials: true });
@@ -76,16 +95,18 @@ export default function ParlayBuilderPage() {
   };
 
   const addLeg = (game, market, outcome) => {
-    const exists = parlayLegs.find(l => l.game_id === game.id && l.market === market && l.pick === outcome.name);
+    const legKey = `${game.id}_${market}_${outcome.name}_${outcome.description || ''}`;
+    const exists = parlayLegs.find(l => l._key === legKey);
     if (exists) return;
     
     const leg = {
+      _key: legKey,
       game_id: game.id,
       sport: game.sport_key,
       home_team: game.home_team,
       away_team: game.away_team,
       market,
-      pick: outcome.name,
+      pick: outcome.description ? `${outcome.description} ${outcome.name} ${outcome.point || ''}`.trim() : outcome.name,
       odds: outcome.price,
       point: outcome.point || null
     };
@@ -180,11 +201,36 @@ export default function ParlayBuilderPage() {
             ))}
           </div>
 
-          {loading ? (
-            <div className="flex items-center justify-center h-32">
-              <div className="w-6 h-6 border-2 border-[#007AFF] border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : (
+          {/* Games / Props Toggle */}
+          <div className="flex gap-1 bg-[#0A0A0A] border border-[#262626] p-1 w-fit" data-testid="view-toggle">
+            <button
+              onClick={() => setViewTab('games')}
+              data-testid="tab-games"
+              className={`px-4 py-2 text-xs font-bold uppercase tracking-wide transition-all ${
+                viewTab === 'games' ? 'bg-[#007AFF] text-white' : 'text-[#A1A1AA] hover:text-white'
+              }`}
+            >
+              Games
+            </button>
+            <button
+              onClick={() => setViewTab('props')}
+              data-testid="tab-props"
+              className={`px-4 py-2 text-xs font-bold uppercase tracking-wide transition-all ${
+                viewTab === 'props' ? 'bg-[#00FF66] text-black' : 'text-[#A1A1AA] hover:text-white'
+              }`}
+            >
+              Player Props
+            </button>
+          </div>
+
+          {/* Content */}
+          {viewTab === 'games' ? (
+            <>
+              {loading ? (
+                <div className="flex items-center justify-center h-32">
+                  <div className="w-6 h-6 border-2 border-[#007AFF] border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : (
             <div className="space-y-3">
               {odds.map(game => {
                 const bookmaker = game.bookmakers?.[0];
@@ -264,6 +310,78 @@ export default function ParlayBuilderPage() {
                   </div>
                 );
               })}
+            </div>
+          )}
+            </>
+          ) : (
+            /* Player Props Tab */
+            <div className="space-y-4" data-testid="props-section">
+              {sportFilter === 'all' ? (
+                <div className="bg-[#141414] border border-[#262626] p-6 text-center">
+                  <p className="text-[#A1A1AA] text-sm">Select a specific sport (NBA, MLB, NHL) to view player props.</p>
+                </div>
+              ) : propsLoading ? (
+                <div className="flex items-center justify-center h-32">
+                  <div className="w-6 h-6 border-2 border-[#00FF66] border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : props.length === 0 ? (
+                <div className="bg-[#141414] border border-[#262626] p-6 text-center">
+                  <p className="text-[#A1A1AA] text-sm">No player props available for this sport right now.</p>
+                </div>
+              ) : (
+                props.map(event => {
+                  const bookmakers = event.bookmakers || [];
+                  // Prioritize FanDuel, then DraftKings
+                  const book = bookmakers.find(b => b.key === 'fanduel') || bookmakers.find(b => b.key === 'draftkings') || bookmakers[0];
+                  if (!book) return null;
+
+                  const PROP_LABELS = {
+                    'player_points': 'Points',
+                    'player_rebounds': 'Rebounds',
+                    'player_assists': 'Assists',
+                    'player_threes': '3-Pointers',
+                    'player_blocks_steals': 'Blks+Stls',
+                  };
+
+                  return (
+                    <div key={event.id} className="bg-[#141414] border border-[#262626] p-4" data-testid={`props-event-${event.id}`}>
+                      <div className="flex items-center justify-between mb-3">
+                        <div>
+                          <span className="text-xs uppercase tracking-[0.2em] text-[#00FF66] font-bold">PLAYER PROPS</span>
+                          <p className="font-bold text-sm mt-1">{event.away_team} @ {event.home_team}</p>
+                        </div>
+                        <span className="text-xs text-[#A1A1AA]">via {book.title}</span>
+                      </div>
+
+                      {book.markets?.map(market => (
+                        <div key={market.key} className="mb-4">
+                          <p className="text-xs uppercase tracking-[0.15em] text-[#007AFF] font-bold mb-2 border-b border-[#262626] pb-1">
+                            {PROP_LABELS[market.key] || market.key}
+                          </p>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                            {market.outcomes?.map((o, idx) => (
+                              <button
+                                key={`${o.description}-${o.name}-${idx}`}
+                                onClick={() => addLeg(event, market.key, o)}
+                                data-testid={`add-prop-${market.key}-${idx}`}
+                                className="bg-[#0A0A0A] border border-[#262626] hover:border-[#00FF66] transition-all px-3 py-2 text-left flex items-center justify-between"
+                              >
+                                <div className="flex-1 min-w-0">
+                                  <span className="text-xs text-white font-medium truncate block">{o.description}</span>
+                                  <span className="text-xs text-[#A1A1AA]">{o.name} {o.point}</span>
+                                </div>
+                                <span className={`font-mono text-sm font-bold ml-2 ${o.price > 0 ? 'text-[#00FF66]' : 'text-white'}`}>
+                                  {formatOdds(o.price)}
+                                </span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  );
+                })
+              )}
             </div>
           )}
         </div>

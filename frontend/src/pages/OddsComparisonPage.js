@@ -232,13 +232,182 @@ function GameComparison({ game }) {
   );
 }
 
+function PropsComparison({ event }) {
+  const [expanded, setExpanded] = useState(false);
+  const [propMarket, setPropMarket] = useState('player_points');
+  
+  const bookmakers = event.bookmakers || [];
+  const PROP_LABELS = {
+    'player_points': 'Points',
+    'player_rebounds': 'Rebounds',
+    'player_assists': 'Assists',
+    'player_threes': '3-Pointers',
+    'player_blocks_steals': 'Blks+Stls',
+  };
+
+  // Get available prop markets
+  const availableMarkets = [];
+  for (const book of bookmakers) {
+    for (const mkt of book.markets || []) {
+      if (!availableMarkets.includes(mkt.key)) availableMarkets.push(mkt.key);
+    }
+  }
+
+  // Get unique players for current market
+  const getPlayers = () => {
+    const players = new Map();
+    for (const book of bookmakers) {
+      const mkt = book.markets?.find(m => m.key === propMarket);
+      if (!mkt) continue;
+      for (const o of mkt.outcomes) {
+        if (o.description && !players.has(o.description)) {
+          players.set(o.description, o.point);
+        }
+      }
+    }
+    return [...players.entries()];
+  };
+
+  const getBestPropOdds = (playerName, direction) => {
+    let best = null;
+    let bestBook = null;
+    for (const book of bookmakers) {
+      const mkt = book.markets?.find(m => m.key === propMarket);
+      if (!mkt) continue;
+      const outcome = mkt.outcomes.find(o => o.description === playerName && o.name === direction);
+      if (!outcome) continue;
+      if (best === null || outcome.price > best) {
+        best = outcome.price;
+        bestBook = book.key;
+      }
+    }
+    return { price: best, book: bestBook };
+  };
+
+  const sortedBooks = [...bookmakers].sort((a, b) => {
+    const aPriority = PRIORITY_BOOKS.includes(a.key) ? 0 : 1;
+    const bPriority = PRIORITY_BOOKS.includes(b.key) ? 0 : 1;
+    return aPriority - bPriority;
+  });
+
+  const players = getPlayers();
+
+  return (
+    <div className="bg-[#141414] border border-[#262626] overflow-hidden" data-testid={`props-comparison-${event.id}`}>
+      <div
+        className="p-4 flex items-center justify-between cursor-pointer hover:bg-[#1a1a1a] transition-colors"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <div className="flex items-center gap-4">
+          <span className="text-xs uppercase tracking-[0.2em] text-[#00FF66] font-bold">PROPS</span>
+          <div>
+            <p className="font-bold text-sm">{event.away_team} @ {event.home_team}</p>
+            <p className="text-xs text-[#A1A1AA]">{bookmakers.length} books with props</p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-xs text-[#A1A1AA]">{players.length} players</span>
+          {expanded ? <CaretUp size={16} className="text-[#A1A1AA]" /> : <CaretDown size={16} className="text-[#A1A1AA]" />}
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="border-t border-[#262626]">
+          {/* Prop Market Tabs */}
+          <div className="flex gap-1 p-3 border-b border-[#262626] flex-wrap">
+            {availableMarkets.map(m => (
+              <button
+                key={m}
+                onClick={() => setPropMarket(m)}
+                className={`px-3 py-1 text-xs font-bold uppercase transition-all ${
+                  propMarket === m ? 'bg-[#00FF66] text-black' : 'text-[#A1A1AA] hover:text-white'
+                }`}
+              >
+                {PROP_LABELS[m] || m}
+              </button>
+            ))}
+          </div>
+
+          {/* Props Table */}
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-[#262626]">
+                  <th className="text-left px-4 py-2 text-xs uppercase text-[#A1A1AA] font-bold w-48">Player</th>
+                  <th className="text-center px-3 py-2 text-xs uppercase text-[#A1A1AA] font-bold w-16">Line</th>
+                  {sortedBooks.slice(0, 6).map(book => (
+                    <th key={book.key} className="text-center px-2 py-2 text-xs uppercase text-[#A1A1AA] font-bold">
+                      {BOOK_LABELS[book.key] || book.title}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {players.slice(0, 12).map(([player, line]) => {
+                  const bestOver = getBestPropOdds(player, 'Over');
+                  const bestUnder = getBestPropOdds(player, 'Under');
+                  return (
+                    <React.Fragment key={player}>
+                      <tr className="border-b border-[#262626]/30">
+                        <td className="px-4 py-2 font-medium text-sm" rowSpan={2}>{player}</td>
+                        <td className="text-center px-3 py-1 text-xs text-[#00FF66] font-mono">O {line}</td>
+                        {sortedBooks.slice(0, 6).map(book => {
+                          const mkt = book.markets?.find(m => m.key === propMarket);
+                          const outcome = mkt?.outcomes?.find(o => o.description === player && o.name === 'Over');
+                          const isBest = outcome && bestOver.price === outcome.price;
+                          return (
+                            <td key={book.key} className="text-center px-2 py-1">
+                              {outcome ? (
+                                <span className={`font-mono text-xs font-bold ${isBest ? 'text-[#00FF66]' : 'text-white'}`}>
+                                  {formatOdds(outcome.price)}
+                                </span>
+                              ) : <span className="text-[#262626]">—</span>}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                      <tr className="border-b border-[#262626]/50">
+                        <td className="text-center px-3 py-1 text-xs text-[#FF3B30] font-mono">U {line}</td>
+                        {sortedBooks.slice(0, 6).map(book => {
+                          const mkt = book.markets?.find(m => m.key === propMarket);
+                          const outcome = mkt?.outcomes?.find(o => o.description === player && o.name === 'Under');
+                          const isBest = outcome && bestUnder.price === outcome.price;
+                          return (
+                            <td key={book.key} className="text-center px-2 py-1">
+                              {outcome ? (
+                                <span className={`font-mono text-xs font-bold ${isBest ? 'text-[#00FF66]' : 'text-white'}`}>
+                                  {formatOdds(outcome.price)}
+                                </span>
+                              ) : <span className="text-[#262626]">—</span>}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function OddsComparisonPage() {
   const [odds, setOdds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [sportFilter, setSportFilter] = useState('all');
+  const [viewTab, setViewTab] = useState('games');
+  const [props, setProps] = useState([]);
+  const [propsLoading, setPropsLoading] = useState(false);
 
   useEffect(() => {
     fetchOdds();
+    if (sportFilter !== 'all') {
+      fetchProps();
+    }
   }, [sportFilter]);
 
   const fetchOdds = async () => {
@@ -250,6 +419,19 @@ export default function OddsComparisonPage() {
       console.error(err);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchProps = async () => {
+    if (sportFilter === 'all') return;
+    setPropsLoading(true);
+    try {
+      const res = await axios.get(`${API}/api/props/${sportFilter}`, { withCredentials: true });
+      setProps(res.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setPropsLoading(false);
     }
   };
 
@@ -306,20 +488,67 @@ export default function OddsComparisonPage() {
         ))}
       </div>
 
+      {/* View Toggle */}
+      <div className="flex gap-1 bg-[#0A0A0A] border border-[#262626] p-1 w-fit">
+        <button
+          onClick={() => setViewTab('games')}
+          data-testid="odds-tab-games"
+          className={`px-4 py-2 text-xs font-bold uppercase tracking-wide transition-all ${
+            viewTab === 'games' ? 'bg-[#007AFF] text-white' : 'text-[#A1A1AA] hover:text-white'
+          }`}
+        >
+          Game Lines
+        </button>
+        <button
+          onClick={() => setViewTab('props')}
+          data-testid="odds-tab-props"
+          className={`px-4 py-2 text-xs font-bold uppercase tracking-wide transition-all ${
+            viewTab === 'props' ? 'bg-[#00FF66] text-black' : 'text-[#A1A1AA] hover:text-white'
+          }`}
+        >
+          Player Props
+        </button>
+      </div>
+
       {/* Games */}
-      {loading ? (
-        <div className="flex items-center justify-center h-32">
-          <div className="w-8 h-8 border-2 border-[#007AFF] border-t-transparent rounded-full animate-spin" />
-        </div>
-      ) : odds.length === 0 ? (
-        <div className="bg-[#141414] border border-[#262626] p-8 text-center">
-          <p className="text-[#A1A1AA]">No games available for this sport.</p>
-        </div>
+      {viewTab === 'games' ? (
+        <>
+          {loading ? (
+            <div className="flex items-center justify-center h-32">
+              <div className="w-8 h-8 border-2 border-[#007AFF] border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : odds.length === 0 ? (
+            <div className="bg-[#141414] border border-[#262626] p-8 text-center">
+              <p className="text-[#A1A1AA]">No games available for this sport.</p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {odds.map(game => (
+                <GameComparison key={game.id} game={game} />
+              ))}
+            </div>
+          )}
+        </>
       ) : (
-        <div className="space-y-3">
-          {odds.map(game => (
-            <GameComparison key={game.id} game={game} />
-          ))}
+        /* Props View */
+        <div className="space-y-4">
+          {sportFilter === 'all' ? (
+            <div className="bg-[#141414] border border-[#262626] p-6 text-center">
+              <p className="text-[#A1A1AA] text-sm">Select a sport (NBA, MLB, NHL) to compare player props across books.</p>
+            </div>
+          ) : propsLoading ? (
+            <div className="flex items-center justify-center h-32">
+              <div className="w-8 h-8 border-2 border-[#00FF66] border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : props.length === 0 ? (
+            <div className="bg-[#141414] border border-[#262626] p-6 text-center">
+              <p className="text-[#A1A1AA] text-sm">No player props available for this sport.</p>
+            </div>
+          ) : (
+            props.map(event => (
+              <PropsComparison key={event.id} event={event} />
+            ))
+          )}
         </div>
       )}
     </div>

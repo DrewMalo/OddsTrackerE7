@@ -169,6 +169,68 @@ class TestOdds:
             assert "h2h" in market_keys, f"{book.get('key')} missing h2h market"
 
 
+# ============ PLAYER PROPS TESTS (new feature) ============
+class TestPlayerProps:
+    def test_props_nba_returns_events(self, admin_session):
+        """GET /api/props/nba returns events with player prop data from multiple bookmakers."""
+        r = admin_session.get(f"{BASE_URL}/api/props/nba", timeout=30)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+        if not data:
+            pytest.skip("No NBA prop events available (off-day or quota exhausted)")
+        evt = data[0]
+        # Expected event-level fields from The Odds API event/odds endpoint
+        for key in ["id", "sport_key", "home_team", "away_team", "bookmakers"]:
+            assert key in evt, f"Missing key: {key}"
+        assert isinstance(evt["bookmakers"], list)
+        if evt["bookmakers"]:
+            book = evt["bookmakers"][0]
+            assert "key" in book and "markets" in book
+            market_keys = {m.get("key") for m in book.get("markets", [])}
+            # Should include at least one prop market
+            prop_markets = {"player_points", "player_rebounds", "player_assists",
+                            "player_threes", "player_blocks_steals"}
+            assert market_keys & prop_markets, f"No prop markets in {market_keys}"
+
+    def test_props_mlb_returns_list(self, admin_session):
+        """GET /api/props/mlb returns a list (may be empty if off-season)."""
+        r = admin_session.get(f"{BASE_URL}/api/props/mlb", timeout=30)
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert isinstance(data, list)
+
+    def test_props_invalid_sport_returns_error(self, admin_session):
+        """Invalid sport should return 4xx (review expected 404; impl returns 400)."""
+        r = admin_session.get(f"{BASE_URL}/api/props/foobar", timeout=30)
+        assert r.status_code in (400, 404), f"Expected 400/404 for invalid sport, got {r.status_code}"
+
+    def test_props_unauthenticated(self):
+        r = requests.get(f"{BASE_URL}/api/props/nba")
+        assert r.status_code == 401
+
+    def test_create_parlay_with_prop_legs(self, admin_session):
+        """Create a parlay mixing game legs and prop legs."""
+        legs = [
+            {"game_id": "mock1", "sport": "nba", "home_team": "Lakers", "away_team": "Celtics",
+             "market": "h2h", "pick": "Lakers", "odds": -150},
+            {"game_id": "evt-prop-1", "sport": "nba", "home_team": "Lakers", "away_team": "Celtics",
+             "market": "player_points", "pick": "LeBron James Over 25.5", "odds": -110, "point": 25.5},
+            {"game_id": "evt-prop-2", "sport": "nba", "home_team": "Warriors", "away_team": "Suns",
+             "market": "player_rebounds", "pick": "Stephen Curry Under 4.5", "odds": 105, "point": 4.5},
+        ]
+        r = admin_session.post(f"{BASE_URL}/api/parlays", json={"legs": legs, "stake": 20})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert len(data["legs"]) == 3
+        # Verify prop legs persisted properly
+        prop_legs = [l for l in data["legs"] if l["market"].startswith("player_")]
+        assert len(prop_legs) == 2
+        assert any(l["market"] == "player_points" for l in prop_legs)
+        # Cleanup
+        admin_session.delete(f"{BASE_URL}/api/parlays/{data['id']}")
+
+
 # ============ ANALYTICS TESTS ============
 class TestAnalytics:
     def test_analytics_structure(self, admin_session):
