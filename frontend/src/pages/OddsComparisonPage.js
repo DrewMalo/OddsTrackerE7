@@ -5,7 +5,7 @@ import { ShoppingCart, Star, CaretDown, CaretUp } from '@phosphor-icons/react';
 const API = process.env.REACT_APP_BACKEND_URL;
 
 // Priority books - FanDuel and Hard Rock first, then others
-const PRIORITY_BOOKS = ['fanduel', 'hardrockbet', 'hardrockbet_az', 'hardrockbet_fl'];
+const PRIORITY_BOOKS = ['fanduel', 'hardrockbet'];
 const BOOK_LABELS = {
   'fanduel': 'FanDuel',
   'hardrockbet': 'Hard Rock',
@@ -285,7 +285,7 @@ export default function OddsComparisonPage() {
           <div className="w-2 h-2 rounded-full" style={{ backgroundColor: '#C8102E' }} />
           <span className="text-white font-bold">Hard Rock</span>
         </div>
-        <span className="text-[#A1A1AA]">+ {odds[0]?.bookmakers?.length - 2 || '10'}+ more books</span>
+        <span className="text-[#A1A1AA]">+ {Math.max(0, (odds[0]?.bookmakers?.length || 2) - 2)} more books</span>
       </div>
 
       {/* Sport Filter */}

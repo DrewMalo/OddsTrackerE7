@@ -75,3 +75,12 @@ Subscription-based website for sports betting analytics with parlay builder, bet
 - Sign-up CTA for viral acquisition on shared pages
 - Open Graph meta tags for social sharing
 - Dynamic document title on shared pages
+
+### Phase 4 (2026-05-04)
+- Odds Shopping page with multi-book comparison (17 sportsbooks)
+- FanDuel and Hard Rock Bet prioritized (shown first with star indicators)
+- Expandable game cards with full comparison tables
+- Market tabs (Moneyline, Spread, Total) for switching views
+- Best price badges showing which book offers the best line
+- Dashboard updated to show best odds across all books
+- API updated to regions=us,us2 for maximum book coverage
