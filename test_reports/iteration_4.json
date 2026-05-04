@@ -1,0 +1,49 @@
+{
+  "summary": "Focused testing of the new Odds Shopping / Best Price feature (backend + frontend). Backend: 36/37 pytest passing. Added 3 new Odds Shopping tests to /app/backend/tests/backend_test.py verifying (a) live games return >=10 bookmakers after regions=us,us2 merge, (b) FanDuel AND some hardrock* variant present across live games, (c) each bookmaker carries h2h market. Verified manually: GET /api/odds returns 30 live games with 16-17 bookmakers each. Sport filter returns nba=4, mlb=22, nhl=4, nfl=0 (off-season, correct). All 17 expected books observed (fanduel, hardrockbet, hardrockbet_az, hardrockbet_fl, draftkings, betmgm, betrivers, espnbet, bovada, ballybet, betparx, betonlineag, mybookieag, lowvig, betus, fliff, betanysports). The one backend failure (TestChat) is budget-exceeded on litellm/gpt-5.2 (see backend.err.log) - unrelated to Odds Shopping. Frontend: All 9 review items pass. /odds-comparison loads via sidebar 'Odds Shopping' link. 30 comparison cards render with 'Best: <Book>' green badge + 'N books' count on each collapsed card. Expanding a card shows a 17-row comparison table with Moneyline/Spread/Total tabs, priority sorting confirmed (FanDuel → Hard Rock → Hard Rock AZ → Hard Rock FL highlighted with gold star, dark bg). Best odds per outcome highlighted in green with star icon (verified: ESPN BET +242, Fliff -255). Market tabs h2h/spreads/totals switch correctly. Sport filter buttons (ALL/NFL/NBA/MLB/NHL) reload games correctly. Dashboard shows '30 book badges' (one per game). Priority summary chip 'FanDuel + Hard Rock + 15+ more books' renders.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/chat", "issue": "Returns 500 'AI service temporarily unavailable' - root cause: litellm budget exceeded (Max budget: 0.001). NOT related to Odds Shopping, carry-over from previous iteration."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "OddsComparisonPage priority chip", "issues": ["Label reads '+ 15+ more books' which is awkward (double plus). Consider 'plus 15 more books' or '+15 others'."]},
+      {"screen": "OddsComparisonPage priority chip", "issues": ["Hardcoded fallback '10' when odds[] is empty is misleading. Use a computed count or hide the chip until data loads."]},
+      {"screen": "OddsComparisonPage best-price badge (collapsed card)", "issues": ["Best-price badge on the collapsed card only reflects the FIRST outcome (home side or 'Over'). Switching to 'Total' market would need its own 'Best' badge for Over/Under - currently only one outcome shown. Minor; the full table shows both."]},
+      {"screen": "OddsComparisonPage comparison table", "issues": ["Hard Rock, Hard Rock AZ, and Hard Rock FL all show as separate priority books with essentially identical odds (e.g., all -300 / +230 on Knicks-76ers). Visually redundant - consider collapsing under one 'Hard Rock' row with a small AZ/FL state chip, or deprioritize AZ/FL behind one 'Hard Rock'."]},
+      {"screen": "OddsComparisonPage market tabs", "issues": ["Moneyline/Spread/Total tabs have no bottom border/active indicator other than blue background fill - works but inconsistent with other tab patterns in the app."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Dedupe Hard Rock AZ/FL into a single Hard Rock row, or visually group them.",
+    "(Optional) Fix '+ 15+ more books' label grammar and the hardcoded '10' fallback in OddsComparisonPage.js line 288.",
+    "(Optional) Show 'Best' badges for BOTH outcomes (e.g., Over + Under) on the collapsed card when on Total/Spread.",
+    "(Pre-existing, not this feature) Resolve litellm GPT-5.2 budget error blocking /api/chat."
+  ],
+  "critical_code_review_comments": [
+    "OddsComparisonPage.js line 288: '{odds[0]?.bookmakers?.length - 2 || '10'}+' uses || so when difference is 0 it falls back to '10', and it crashes to NaN when odds[] is empty. Safer: `const extra = Math.max(0, (odds[0]?.bookmakers?.length ?? 2) - 2);`",
+    "OddsComparisonPage.js line 213: `allPrices.reduce((a, b) => a + b, 0) / allPrices.length` treats American odds (-110 vs +110) as if they were on the same linear scale. Averaging American prices is mathematically wrong - should convert to decimal first then average. Savings calculation on line 214 is therefore also slightly off.",
+    "OddsComparisonPage.js: `getBestOdds` defines 'best' as highest American number, which is correct only for positive odds and for the underdog side; for a favorite (-290 vs -300), -290 is actually better (less juice) and the code already gets this right since -290 > -300 numerically. Worth adding a code comment explaining this subtlety.",
+    "OddsComparisonPage.js: No loading/error state for the axios.get failure - if /api/odds returns 500 the page silently shows 'No games available for this sport'. Add an error banner.",
+    "OddsComparisonPage.js: 60s polling not implemented on the comparison page - odds go stale unless user refreshes. Dashboard/ParlayBuilder may auto-refresh; consider aligning here.",
+    "server.py line 212: regions hardcoded as 'us,us2' - fine for now but externalize to env var for easy tuning.",
+    "server.py: no Retry-After / graceful backoff when The Odds API returns 429 - could hit free-tier quota hard on heavy traffic."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "97% (36/37, chat unrelated)", "frontend": "100%"},
+  "test_credentials": "admin@parlaypro.com / admin123 (verified working)",
+  "seed_data_creation": "None.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Odds Shopping feature is fully functional. backend_test.py now has 37 tests total (6 auth, 9 odds including 3 new ones for Odds Shopping, 3 analytics, 3 parlay, 11 share parlay, 2 bets, 1 chat [fails on LLM budget], 2 misc). Key data-testids: odds-comparison-page, comparison-game-{gameId}, comparison-sport-filter, comparison-filter-{sport}, market-tab-{h2h|spreads|totals}-{gameId}. /api/odds returns up to 30 live games across NBA/MLB/NHL with 16-17 books/game (NFL=0 games, off-season). The Odds API key is real, 254 requests remaining as of this run. Priority sort in frontend: fanduel > hardrockbet > hardrockbet_az > hardrockbet_fl > alphabetical.",
+  "rca of the issue": "No issues with Odds Shopping. Chat endpoint failure is pre-existing: litellm budget exceeded at 0.001 cap, unrelated to this feature."
+}

@@ -14,6 +14,7 @@ import PricingPage from './pages/PricingPage';
 import PaymentSuccessPage from './pages/PaymentSuccessPage';
 import AnalyticsPage from './pages/AnalyticsPage';
 import SharedParlayPage from './pages/SharedParlayPage';
+import OddsComparisonPage from './pages/OddsComparisonPage';
 
 function ProtectedRoute({ children }) {
   const { user, loading } = useAuth();
@@ -53,6 +54,7 @@ function App() {
           <Route path="/dashboard" element={<ProtectedRoute><DashboardPage /></ProtectedRoute>} />
           <Route path="/parlay-builder" element={<ProtectedRoute><ParlayBuilderPage /></ProtectedRoute>} />
           <Route path="/bet-tracker" element={<ProtectedRoute><BetTrackerPage /></ProtectedRoute>} />
+          <Route path="/odds-comparison" element={<ProtectedRoute><OddsComparisonPage /></ProtectedRoute>} />
           <Route path="/ai-assistant" element={<ProtectedRoute><AIAssistantPage /></ProtectedRoute>} />
           <Route path="/analytics" element={<ProtectedRoute><AnalyticsPage /></ProtectedRoute>} />
           <Route path="/pricing" element={<ProtectedRoute><PricingPage /></ProtectedRoute>} />

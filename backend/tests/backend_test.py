@@ -121,6 +121,53 @@ class TestOdds:
         r = requests.get(f"{BASE_URL}/api/odds")
         assert r.status_code == 401
 
+    # ---- Odds Shopping feature: verify multiple bookmakers per game (us + us2 regions) ----
+    def test_get_odds_has_multiple_bookmakers_per_game(self, admin_session):
+        """Odds Shopping: each live game should have many bookmakers (us + us2 regions)."""
+        r = admin_session.get(f"{BASE_URL}/api/odds")
+        assert r.status_code == 200
+        data = r.json()
+        assert isinstance(data, list) and len(data) > 0, "Expected live odds games"
+        live_games = [g for g in data if not str(g.get("id", "")).startswith("mock")]
+        if not live_games:
+            pytest.skip("No live games available (only mocks)")
+        # At least one game should have >=10 bookmakers (us+us2 merged)
+        max_books = max(len(g.get("bookmakers", [])) for g in live_games)
+        assert max_books >= 10, f"Expected >=10 books per game, max was {max_books}"
+
+    def test_get_odds_includes_fanduel_and_hardrock(self, admin_session):
+        """Odds Shopping: priority books FanDuel and HardRockBet should be present in live odds."""
+        r = admin_session.get(f"{BASE_URL}/api/odds")
+        assert r.status_code == 200
+        data = r.json()
+        live_games = [g for g in data if not str(g.get("id", "")).startswith("mock")]
+        if not live_games:
+            pytest.skip("No live games available")
+        fanduel_found = False
+        hardrock_found = False
+        for g in live_games:
+            keys = [b.get("key", "") for b in g.get("bookmakers", [])]
+            if "fanduel" in keys:
+                fanduel_found = True
+            if any("hardrock" in k.lower() for k in keys):
+                hardrock_found = True
+        assert fanduel_found, "FanDuel not found in any live game"
+        assert hardrock_found, "HardRockBet not found in any live game"
+
+    def test_get_odds_bookmakers_have_three_markets(self, admin_session):
+        """Each bookmaker should carry h2h, spreads, totals markets for comparison."""
+        r = admin_session.get(f"{BASE_URL}/api/odds?sport=nba")
+        assert r.status_code == 200
+        data = r.json()
+        live_games = [g for g in data if not str(g.get("id", "")).startswith("mock")]
+        if not live_games:
+            pytest.skip("No live NBA games")
+        g = live_games[0]
+        for book in g.get("bookmakers", [])[:3]:
+            market_keys = {m.get("key") for m in book.get("markets", [])}
+            # At least h2h should be there; spreads/totals typically present too
+            assert "h2h" in market_keys, f"{book.get('key')} missing h2h market"
+
 
 # ============ ANALYTICS TESTS ============
 class TestAnalytics:

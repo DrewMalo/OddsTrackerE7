@@ -209,7 +209,7 @@ async def get_odds(sport: Optional[str] = None, request: Request = None):
     if api_key and api_key != "demo":
         try:
             sport_key = SPORTS_MAP.get(sport, "") if sport else ""
-            params = {"apiKey": api_key, "regions": "us", "markets": "h2h,spreads,totals", "oddsFormat": "american"}
+            params = {"apiKey": api_key, "regions": "us,us2", "markets": "h2h,spreads,totals", "oddsFormat": "american"}
             
             if sport_key:
                 url = f"https://api.the-odds-api.com/v4/sports/{sport_key}/odds"

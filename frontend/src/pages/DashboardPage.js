@@ -119,16 +119,38 @@ export default function DashboardPage() {
           </div>
         ) : (
           odds.map((game) => {
+            // Find best odds across all bookmakers for each market
+            const getBest = (market, outcomeName) => {
+              let best = null;
+              let bestBook = null;
+              for (const book of game.bookmakers || []) {
+                const mkt = book.markets?.find(m => m.key === market);
+                if (!mkt) continue;
+                const outcome = mkt.outcomes?.find(o => o.name === outcomeName);
+                if (!outcome) continue;
+                if (best === null || outcome.price > best) {
+                  best = outcome.price;
+                  bestBook = book.title || book.key;
+                }
+              }
+              return { price: best, book: bestBook };
+            };
+
+            // Use first bookmaker data for structure, but show best prices
             const bookmaker = game.bookmakers?.[0];
             const h2h = bookmaker?.markets?.find(m => m.key === 'h2h');
             const spreads = bookmaker?.markets?.find(m => m.key === 'spreads');
             const totals = bookmaker?.markets?.find(m => m.key === 'totals');
             const gameTime = new Date(game.commence_time).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+            const numBooks = game.bookmakers?.length || 0;
 
             return (
               <div key={game.id} className="bg-[#141414] border border-[#262626] p-4 hover:border-[#262626] transition-all" data-testid={`game-card-${game.id}`}>
                 <div className="flex items-center justify-between mb-3">
-                  <span className="text-xs uppercase tracking-[0.2em] text-[#007AFF] font-bold">{game.sport_title || game.sport_key}</span>
+                  <div className="flex items-center gap-3">
+                    <span className="text-xs uppercase tracking-[0.2em] text-[#007AFF] font-bold">{game.sport_title || game.sport_key}</span>
+                    {numBooks > 1 && <span className="text-xs text-[#A1A1AA] bg-[#0A0A0A] border border-[#262626] px-2 py-0.5">{numBooks} books</span>}
+                  </div>
                   <span className="text-xs text-[#A1A1AA] font-mono">{gameTime}</span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-4 items-center">
@@ -142,11 +164,16 @@ export default function DashboardPage() {
                     <p className="text-xs text-[#A1A1AA] uppercase mb-1">Moneyline</p>
                     {h2h && (
                       <div className="flex justify-center gap-4">
-                        {h2h.outcomes.map(o => (
-                          <span key={o.name} className={`font-mono text-sm font-bold ${o.price > 0 ? 'text-[#00FF66]' : 'text-white'}`}>
-                            {formatOdds(o.price)}
-                          </span>
-                        ))}
+                        {h2h.outcomes.map(o => {
+                          const best = getBest('h2h', o.name);
+                          return (
+                            <div key={o.name} className="text-center">
+                              <span className={`font-mono text-sm font-bold ${best.price > 0 ? 'text-[#00FF66]' : 'text-white'}`}>
+                                {formatOdds(best.price || o.price)}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
                     )}
                   </div>
