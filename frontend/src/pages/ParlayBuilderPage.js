@@ -1,0 +1,308 @@
+import React, { useState, useEffect } from 'react';
+import axios from 'axios';
+import { Lightning, Trash, Plus } from '@phosphor-icons/react';
+
+const API = process.env.REACT_APP_BACKEND_URL;
+
+export default function ParlayBuilderPage() {
+  const [odds, setOdds] = useState([]);
+  const [parlayLegs, setParlayLegs] = useState([]);
+  const [stake, setStake] = useState(10);
+  const [parlays, setParlays] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [sportFilter, setSportFilter] = useState('all');
+
+  useEffect(() => {
+    fetchOdds();
+    fetchParlays();
+  }, [sportFilter]);
+
+  const fetchOdds = async () => {
+    try {
+      const res = await axios.get(`${API}/api/odds${sportFilter !== 'all' ? `?sport=${sportFilter}` : ''}`, { withCredentials: true });
+      setOdds(res.data);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchParlays = async () => {
+    try {
+      const res = await axios.get(`${API}/api/parlays`, { withCredentials: true });
+      setParlays(res.data);
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const addLeg = (game, market, outcome) => {
+    const exists = parlayLegs.find(l => l.game_id === game.id && l.market === market && l.pick === outcome.name);
+    if (exists) return;
+    
+    const leg = {
+      game_id: game.id,
+      sport: game.sport_key,
+      home_team: game.home_team,
+      away_team: game.away_team,
+      market,
+      pick: outcome.name,
+      odds: outcome.price,
+      point: outcome.point || null
+    };
+    setParlayLegs([...parlayLegs, leg]);
+  };
+
+  const removeLeg = (index) => {
+    setParlayLegs(parlayLegs.filter((_, i) => i !== index));
+  };
+
+  const americanToDecimal = (odds) => {
+    if (odds > 0) return (odds / 100) + 1;
+    return (100 / Math.abs(odds)) + 1;
+  };
+
+  const combinedOdds = parlayLegs.reduce((acc, leg) => acc * americanToDecimal(leg.odds), 1);
+  const potentialPayout = (stake * combinedOdds).toFixed(2);
+
+  const submitParlay = async () => {
+    if (parlayLegs.length < 2) return;
+    try {
+      await axios.post(`${API}/api/parlays`, {
+        legs: parlayLegs,
+        stake: parseFloat(stake)
+      }, { withCredentials: true });
+      setParlayLegs([]);
+      fetchParlays();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const deleteParlay = async (id) => {
+    try {
+      await axios.delete(`${API}/api/parlays/${id}`, { withCredentials: true });
+      fetchParlays();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const formatOdds = (price) => price > 0 ? `+${price}` : `${price}`;
+
+  const sports = [
+    { key: 'all', label: 'ALL' },
+    { key: 'nfl', label: 'NFL' },
+    { key: 'nba', label: 'NBA' },
+    { key: 'mlb', label: 'MLB' },
+    { key: 'nhl', label: 'NHL' },
+  ];
+
+  return (
+    <div data-testid="parlay-builder-page" className="space-y-6">
+      <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">PARLAY BUILDER</h1>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        {/* Games Column */}
+        <div className="lg:col-span-2 space-y-4">
+          {/* Sport Filter */}
+          <div className="flex gap-2 flex-wrap">
+            {sports.map(s => (
+              <button
+                key={s.key}
+                onClick={() => setSportFilter(s.key)}
+                data-testid={`parlay-filter-${s.key}`}
+                className={`px-3 py-1.5 text-xs font-bold uppercase tracking-wide transition-all ${
+                  sportFilter === s.key
+                    ? 'bg-[#007AFF] text-white'
+                    : 'bg-[#141414] border border-[#262626] text-[#A1A1AA] hover:border-[#007AFF]'
+                }`}
+              >
+                {s.label}
+              </button>
+            ))}
+          </div>
+
+          {loading ? (
+            <div className="flex items-center justify-center h-32">
+              <div className="w-6 h-6 border-2 border-[#007AFF] border-t-transparent rounded-full animate-spin" />
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {odds.map(game => {
+                const bookmaker = game.bookmakers?.[0];
+                const h2h = bookmaker?.markets?.find(m => m.key === 'h2h');
+                const spreads = bookmaker?.markets?.find(m => m.key === 'spreads');
+                const totals = bookmaker?.markets?.find(m => m.key === 'totals');
+
+                return (
+                  <div key={game.id} className="bg-[#141414] border border-[#262626] p-4" data-testid={`parlay-game-${game.id}`}>
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-xs uppercase tracking-[0.2em] text-[#007AFF] font-bold">{game.sport_title || game.sport_key}</span>
+                      <span className="text-xs text-[#A1A1AA] font-mono">
+                        {new Date(game.commence_time).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                      </span>
+                    </div>
+                    <p className="font-bold text-sm mb-3">{game.away_team} @ {game.home_team}</p>
+                    
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                      {/* Moneyline */}
+                      {h2h && (
+                        <div>
+                          <p className="text-xs text-[#A1A1AA] mb-1">Moneyline</p>
+                          <div className="flex gap-1">
+                            {h2h.outcomes.map(o => (
+                              <button
+                                key={o.name}
+                                onClick={() => addLeg(game, 'h2h', o)}
+                                data-testid={`add-leg-h2h-${game.id}-${o.name}`}
+                                className="flex-1 bg-[#0A0A0A] border border-[#262626] hover:border-[#00FF66] transition-all px-2 py-2 text-center"
+                              >
+                                <span className="text-xs text-[#A1A1AA] block truncate">{o.name.split(' ').pop()}</span>
+                                <span className="font-mono text-sm font-bold">{formatOdds(o.price)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {/* Spread */}
+                      {spreads && (
+                        <div>
+                          <p className="text-xs text-[#A1A1AA] mb-1">Spread</p>
+                          <div className="flex gap-1">
+                            {spreads.outcomes.map(o => (
+                              <button
+                                key={o.name}
+                                onClick={() => addLeg(game, 'spreads', o)}
+                                data-testid={`add-leg-spread-${game.id}-${o.name}`}
+                                className="flex-1 bg-[#0A0A0A] border border-[#262626] hover:border-[#00FF66] transition-all px-2 py-2 text-center"
+                              >
+                                <span className="text-xs text-[#A1A1AA] block">{o.point > 0 ? '+' : ''}{o.point}</span>
+                                <span className="font-mono text-sm font-bold">{formatOdds(o.price)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                      {/* Totals */}
+                      {totals && (
+                        <div>
+                          <p className="text-xs text-[#A1A1AA] mb-1">Total ({totals.outcomes[0]?.point})</p>
+                          <div className="flex gap-1">
+                            {totals.outcomes.map(o => (
+                              <button
+                                key={o.name}
+                                onClick={() => addLeg(game, 'totals', o)}
+                                data-testid={`add-leg-total-${game.id}-${o.name}`}
+                                className="flex-1 bg-[#0A0A0A] border border-[#262626] hover:border-[#00FF66] transition-all px-2 py-2 text-center"
+                              >
+                                <span className="text-xs text-[#A1A1AA] block">{o.name}</span>
+                                <span className="font-mono text-sm font-bold">{formatOdds(o.price)}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+
+        {/* Parlay Slip Column */}
+        <div className="space-y-4">
+          <div className="bg-[#141414] border border-[#262626] p-4 sticky top-4" data-testid="parlay-slip">
+            <div className="flex items-center gap-2 mb-4">
+              <Lightning size={20} className="text-[#00FF66]" weight="bold" />
+              <h3 className="text-lg font-bold uppercase">Parlay Slip</h3>
+              <span className="ml-auto bg-[#007AFF] text-white text-xs px-2 py-0.5 font-bold">{parlayLegs.length}</span>
+            </div>
+
+            {parlayLegs.length === 0 ? (
+              <p className="text-[#A1A1AA] text-sm text-center py-8">Select picks from games to build your parlay</p>
+            ) : (
+              <div className="space-y-2 mb-4">
+                {parlayLegs.map((leg, idx) => (
+                  <div key={idx} className="bg-[#0A0A0A] border-l-4 border-l-[#00FF66] border border-[#262626] p-3 flex justify-between items-center" data-testid={`parlay-leg-${idx}`}>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-xs text-[#A1A1AA]">{leg.market === 'h2h' ? 'ML' : leg.market === 'spreads' ? 'Spread' : 'Total'}</p>
+                      <p className="text-sm font-bold truncate">{leg.pick} {leg.point ? `(${leg.point > 0 ? '+' : ''}${leg.point})` : ''}</p>
+                      <p className="text-xs text-[#A1A1AA] truncate">{leg.away_team} @ {leg.home_team}</p>
+                    </div>
+                    <div className="flex items-center gap-2 ml-2">
+                      <span className="font-mono text-sm font-bold text-[#00FF66]">{formatOdds(leg.odds)}</span>
+                      <button onClick={() => removeLeg(idx)} className="text-[#FF3B30] hover:text-white transition-colors" data-testid={`remove-leg-${idx}`}>
+                        <Trash size={16} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {parlayLegs.length >= 2 && (
+              <div className="border-t border-[#262626] pt-4 space-y-3">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-[#A1A1AA]">Combined Odds:</span>
+                  <span className="font-mono font-bold">{combinedOdds.toFixed(2)}x</span>
+                </div>
+                <div>
+                  <label className="text-xs uppercase tracking-[0.2em] text-[#A1A1AA] font-bold block mb-1">Stake ($)</label>
+                  <input
+                    data-testid="parlay-stake-input"
+                    type="number"
+                    value={stake}
+                    onChange={(e) => setStake(e.target.value)}
+                    className="w-full bg-[#0A0A0A] border border-[#262626] text-white px-3 py-2 font-mono focus:ring-1 focus:ring-[#007AFF] focus:border-[#007AFF] rounded-none outline-none"
+                    min="1"
+                  />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="text-sm text-[#A1A1AA]">Potential Payout:</span>
+                  <span className="text-xl font-black font-mono text-[#00FF66]">${potentialPayout}</span>
+                </div>
+                <button
+                  onClick={submitParlay}
+                  data-testid="place-parlay-button"
+                  className="w-full bg-[#00FF66] text-black font-black uppercase tracking-wide hover:bg-[#33FF85] transition-colors px-6 py-3"
+                >
+                  Place Parlay
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Recent Parlays */}
+          {parlays.length > 0 && (
+            <div className="bg-[#141414] border border-[#262626] p-4" data-testid="recent-parlays">
+              <h4 className="text-sm font-bold uppercase mb-3">Recent Parlays</h4>
+              <div className="space-y-2 max-h-64 overflow-y-auto">
+                {parlays.slice(0, 5).map(p => (
+                  <div key={p.id} className="bg-[#0A0A0A] border border-[#262626] p-3 flex items-center justify-between">
+                    <div>
+                      <p className="text-sm font-bold">{p.name}</p>
+                      <p className="text-xs text-[#A1A1AA]">${p.stake} to win ${p.potential_payout}</p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-xs font-bold uppercase px-2 py-0.5 ${
+                        p.status === 'won' ? 'bg-[#00FF66]/20 text-[#00FF66]' :
+                        p.status === 'lost' ? 'bg-[#FF3B30]/20 text-[#FF3B30]' :
+                        'bg-[#007AFF]/20 text-[#007AFF]'
+                      }`}>{p.status}</span>
+                      <button onClick={() => deleteParlay(p.id)} className="text-[#A1A1AA] hover:text-[#FF3B30]">
+                        <Trash size={14} />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

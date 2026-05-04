@@ -1,0 +1,43 @@
+{
+  "summary": "Initial build review for ParlayPro. Tested 17 backend pytest cases (auth, odds, parlays, bets, AI chat, plans, stats) - all passing after one test-only fix (email lowercasing). Frontend tested end-to-end via Playwright: landing -> login -> dashboard -> parlay builder -> bet tracker -> AI assistant. All pages render, navigation works, login redirects to dashboard, mock odds (6 games across NFL/NBA/MLB/NHL) display correctly on both Dashboard and Parlay Builder. No console JS errors. AI chat (gpt-5.2 via EMERGENT_LLM_KEY) returns valid responses.",
+  "backend_issues": {
+    "critical": [],
+    "minor": [
+      {"endpoint": "POST /api/auth/login", "issue": "Brute-force lockout uses ip:email identifier and resets locked_until on every failed attempt, so after 5 failures the lockout window keeps refreshing forever (sliding lock). Better to set locked_until only when count crosses 5."},
+      {"endpoint": "POST /api/auth/register", "issue": "No password length / strength validation; minimum-length check missing (Pydantic constr or explicit validator recommended)."},
+      {"endpoint": "Cookies", "issue": "secure=False on access_token / refresh_token cookies. For prod HTTPS deployment, set secure=True (and consider samesite='none' if cross-site). Currently works because samesite='lax' with same-site preview URL."}
+    ]
+  },
+  "frontend_issues": {
+    "ui_bugs": [],
+    "integration_issues": [],
+    "design_issues": [
+      {"screen": "Landing/Login pre-auth", "issues": ["GET /api/auth/me fires on every public page and produces 401 in console (expected behavior, but noisy). Consider catching 401 silently."]}
+    ]
+  },
+  "test_report_links": [
+    "/app/backend/tests/backend_test.py",
+    "/app/test_reports/pytest/pytest_results.xml"
+  ],
+  "action_items": [
+    "(Optional) Tighten brute-force lockout logic so locked_until isn't refreshed on every additional failed attempt after threshold.",
+    "(Optional) Add password length validation on /api/auth/register.",
+    "(Optional) Suppress 401 noise from auth/me probe on public pages."
+  ],
+  "critical_code_review_comments": [
+    "server.py is 636 lines with auth, odds, parlays, bets, chat, stripe, stats all in one file - consider splitting into routers/modules (auth.py, parlays.py, bets.py, chat.py, payments.py).",
+    "Stripe API key 'sk_test_emergent' is a placeholder; /api/checkout will fail at runtime when actually invoked - flag for main agent if real Stripe testing required (not part of this review's scope).",
+    "Webhook URL is computed from request.base_url which gives the internal URL; Stripe will not be able to reach it. Use REACT_APP_BACKEND_URL or a configured PUBLIC_BASE_URL.",
+    "ADMIN_EMAIL stored mixed-case in .env ('admin@parlayPro.com') but seed lowercases it - works, but documentation in /app/memory/test_credentials.md correctly uses lowercase.",
+    "Seed admin block does NOT update password if admin already exists - acceptable for first run but doesn't satisfy 'idempotent seed updates password if changed' guideline."
+  ],
+  "updated_files": [
+    "/app/backend/tests/backend_test.py"
+  ],
+  "success_rate": {"backend": "100%", "frontend": "100%"},
+  "test_credentials": "admin@parlaypro.com / admin123 (works)",
+  "seed_data_creation": "Pytest creates one parlay (2 legs, $50 stake) and one bet slip ($25 on Lakers ML) under admin user; one ad-hoc registered user per run with random email.",
+  "retest_needed": false,
+  "main_agent_can_self_test": true,
+  "context_for_next_testing_agent": "Backend fully validated via /app/backend/tests/backend_test.py (pytest, 17/17 passing). Frontend critical paths validated via Playwright. Main remaining risk areas not tested: Stripe checkout flow (key is placeholder), refresh-token flow (cookie roundtrip), brute-force lockout edge cases, parlay status/delete endpoints PATCH/DELETE."
+}
