@@ -1,8 +1,45 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
-import { Lightning, Trash, Plus } from '@phosphor-icons/react';
+import { Lightning, Trash, Plus, ShareNetwork, Check } from '@phosphor-icons/react';
 
 const API = process.env.REACT_APP_BACKEND_URL;
+
+function ParlayItem({ parlay, onDelete, onShare }) {
+  const [shared, setShared] = useState(false);
+  
+  const handleShare = async () => {
+    const shareId = await onShare(parlay.id);
+    if (shareId) setShared(true);
+    setTimeout(() => setShared(false), 3000);
+  };
+
+  return (
+    <div className="bg-[#0A0A0A] border border-[#262626] p-3 flex items-center justify-between" data-testid={`parlay-item-${parlay.id}`}>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-bold truncate">{parlay.name}</p>
+        <p className="text-xs text-[#A1A1AA]">${parlay.stake} to win ${parlay.potential_payout}</p>
+      </div>
+      <div className="flex items-center gap-2 ml-2">
+        <span className={`text-xs font-bold uppercase px-2 py-0.5 ${
+          parlay.status === 'won' ? 'bg-[#00FF66]/20 text-[#00FF66]' :
+          parlay.status === 'lost' ? 'bg-[#FF3B30]/20 text-[#FF3B30]' :
+          'bg-[#007AFF]/20 text-[#007AFF]'
+        }`}>{parlay.status}</span>
+        <button 
+          onClick={handleShare} 
+          data-testid={`share-parlay-${parlay.id}`}
+          className={`p-1 transition-colors ${shared ? 'text-[#00FF66]' : 'text-[#A1A1AA] hover:text-[#007AFF]'}`}
+          title={shared ? 'Link copied!' : 'Share parlay'}
+        >
+          {shared ? <Check size={14} weight="bold" /> : <ShareNetwork size={14} />}
+        </button>
+        <button onClick={() => onDelete(parlay.id)} className="p-1 text-[#A1A1AA] hover:text-[#FF3B30] transition-colors" data-testid={`delete-parlay-${parlay.id}`}>
+          <Trash size={14} />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function ParlayBuilderPage() {
   const [odds, setOdds] = useState([]);
@@ -86,6 +123,18 @@ export default function ParlayBuilderPage() {
       fetchParlays();
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const shareParlay = async (id) => {
+    try {
+      const res = await axios.post(`${API}/api/parlays/${id}/share`, {}, { withCredentials: true });
+      const shareUrl = `${window.location.origin}/shared/${res.data.share_id}`;
+      navigator.clipboard.writeText(shareUrl);
+      return res.data.share_id;
+    } catch (err) {
+      console.error(err);
+      return null;
     }
   };
 
@@ -281,22 +330,7 @@ export default function ParlayBuilderPage() {
               <h4 className="text-sm font-bold uppercase mb-3">Recent Parlays</h4>
               <div className="space-y-2 max-h-64 overflow-y-auto">
                 {parlays.slice(0, 5).map(p => (
-                  <div key={p.id} className="bg-[#0A0A0A] border border-[#262626] p-3 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-bold">{p.name}</p>
-                      <p className="text-xs text-[#A1A1AA]">${p.stake} to win ${p.potential_payout}</p>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <span className={`text-xs font-bold uppercase px-2 py-0.5 ${
-                        p.status === 'won' ? 'bg-[#00FF66]/20 text-[#00FF66]' :
-                        p.status === 'lost' ? 'bg-[#FF3B30]/20 text-[#FF3B30]' :
-                        'bg-[#007AFF]/20 text-[#007AFF]'
-                      }`}>{p.status}</span>
-                      <button onClick={() => deleteParlay(p.id)} className="text-[#A1A1AA] hover:text-[#FF3B30]">
-                        <Trash size={14} />
-                      </button>
-                    </div>
-                  </div>
+                  <ParlayItem key={p.id} parlay={p} onDelete={deleteParlay} onShare={shareParlay} />
                 ))}
               </div>
             </div>

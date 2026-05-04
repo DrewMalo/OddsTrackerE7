@@ -317,6 +317,91 @@ async def delete_parlay(parlay_id: str, request: Request):
         raise HTTPException(status_code=404, detail="Parlay not found")
     return {"message": "Deleted"}
 
+# ============ SHARE PARLAY ENDPOINTS ============
+@api_router.post("/parlays/{parlay_id}/share")
+async def share_parlay(parlay_id: str, request: Request):
+    user = await get_current_user(request)
+    parlay = await db.parlays.find_one({"id": parlay_id, "user_id": user["_id"]}, {"_id": 0})
+    if not parlay:
+        raise HTTPException(status_code=404, detail="Parlay not found")
+    
+    # Check if already shared
+    existing_share = await db.shared_parlays.find_one({"parlay_id": parlay_id}, {"_id": 0})
+    if existing_share:
+        return {"share_id": existing_share["share_id"], "already_shared": True}
+    
+    share_id = secrets.token_urlsafe(8)
+    share_doc = {
+        "share_id": share_id,
+        "parlay_id": parlay_id,
+        "user_id": user["_id"],
+        "user_name": user.get("name", "Anonymous"),
+        "parlay_name": parlay.get("name", "Parlay"),
+        "legs": parlay.get("legs", []),
+        "stake": parlay.get("stake", 0),
+        "combined_odds": parlay.get("combined_odds", 0),
+        "potential_payout": parlay.get("potential_payout", 0),
+        "status": parlay.get("status", "pending"),
+        "created_at": parlay.get("created_at", datetime.now(timezone.utc).isoformat()),
+        "shared_at": datetime.now(timezone.utc).isoformat(),
+        "views": 0,
+        "copies": 0
+    }
+    await db.shared_parlays.insert_one(share_doc)
+    return {"share_id": share_id, "already_shared": False}
+
+@api_router.get("/shared/{share_id}")
+async def get_shared_parlay(share_id: str):
+    """Public endpoint - no auth required"""
+    shared = await db.shared_parlays.find_one({"share_id": share_id}, {"_id": 0})
+    if not shared:
+        raise HTTPException(status_code=404, detail="Shared parlay not found")
+    
+    # Increment view count
+    await db.shared_parlays.update_one({"share_id": share_id}, {"$inc": {"views": 1}})
+    shared["views"] = shared.get("views", 0) + 1
+    return shared
+
+@api_router.post("/shared/{share_id}/copy")
+async def copy_shared_parlay(share_id: str, request: Request):
+    """Copy a shared parlay to your own account"""
+    user = await get_current_user(request)
+    shared = await db.shared_parlays.find_one({"share_id": share_id}, {"_id": 0})
+    if not shared:
+        raise HTTPException(status_code=404, detail="Shared parlay not found")
+    
+    # Create a new parlay for the current user
+    from functools import reduce
+    def american_to_decimal(odds):
+        if odds > 0:
+            return (odds / 100) + 1
+        return (100 / abs(odds)) + 1
+    
+    legs = shared.get("legs", [])
+    decimal_odds = [american_to_decimal(leg.get("odds", -110)) for leg in legs]
+    combined_decimal = reduce(lambda x, y: x * y, decimal_odds, 1.0)
+    stake = shared.get("stake", 10)
+    
+    new_parlay = {
+        "id": str(uuid.uuid4()),
+        "user_id": user["_id"],
+        "name": f"Copied: {shared.get('parlay_name', 'Parlay')}",
+        "legs": legs,
+        "stake": stake,
+        "combined_odds": round(combined_decimal, 2),
+        "potential_payout": round(stake * combined_decimal, 2),
+        "status": "pending",
+        "copied_from": share_id,
+        "created_at": datetime.now(timezone.utc).isoformat()
+    }
+    await db.parlays.insert_one(new_parlay)
+    new_parlay.pop("_id", None)
+    
+    # Increment copy count
+    await db.shared_parlays.update_one({"share_id": share_id}, {"$inc": {"copies": 1}})
+    
+    return new_parlay
+
 # ============ BET SLIP MODELS & ENDPOINTS ============
 class CreateBetSlipRequest(BaseModel):
     game_id: str

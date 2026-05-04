@@ -204,6 +204,141 @@ class TestParlay:
         assert r.status_code == 401
 
 
+# ============ SHARE PARLAY TESTS ============
+class TestShareParlay:
+    def _create_parlay(self, session):
+        legs = [
+            {"game_id": "share1", "sport": "nba", "home_team": "Lakers", "away_team": "Nets",
+             "market": "h2h", "pick": "Lakers", "odds": -120},
+            {"game_id": "share2", "sport": "mlb", "home_team": "Yankees", "away_team": "Red Sox",
+             "market": "h2h", "pick": "Yankees", "odds": 140},
+        ]
+        r = session.post(f"{BASE_URL}/api/parlays", json={"legs": legs, "stake": 25})
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
+
+    def test_share_parlay_creates_share_id(self, admin_session):
+        pid = self._create_parlay(admin_session)
+        r = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={})
+        assert r.status_code == 200, r.text
+        data = r.json()
+        assert "share_id" in data
+        assert isinstance(data["share_id"], str)
+        assert len(data["share_id"]) > 0
+        assert data["already_shared"] is False
+        # Cleanup
+        admin_session.delete(f"{BASE_URL}/api/parlays/{pid}")
+
+    def test_share_parlay_idempotent(self, admin_session):
+        pid = self._create_parlay(admin_session)
+        r1 = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={})
+        r2 = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={})
+        assert r1.status_code == 200 and r2.status_code == 200
+        assert r1.json()["share_id"] == r2.json()["share_id"]
+        assert r2.json()["already_shared"] is True
+        admin_session.delete(f"{BASE_URL}/api/parlays/{pid}")
+
+    def test_share_parlay_not_owner(self, admin_session):
+        r = admin_session.post(f"{BASE_URL}/api/parlays/nonexistent-id-xyz/share", json={})
+        assert r.status_code == 404
+
+    def test_share_parlay_unauthenticated(self):
+        r = requests.post(f"{BASE_URL}/api/parlays/any-id/share", json={})
+        assert r.status_code == 401
+
+    def test_get_shared_parlay_public_no_auth(self, admin_session):
+        # Create + share
+        pid = self._create_parlay(admin_session)
+        share_id = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={}).json()["share_id"]
+
+        # Unauthenticated GET
+        r = requests.get(f"{BASE_URL}/api/shared/{share_id}")
+        assert r.status_code == 200, r.text
+        data = r.json()
+        # Verify parlay structure
+        for key in ["share_id", "parlay_id", "user_name", "parlay_name", "legs", "stake",
+                    "combined_odds", "potential_payout", "status", "views", "copies"]:
+            assert key in data, f"Missing key: {key}"
+        assert data["share_id"] == share_id
+        assert data["parlay_id"] == pid
+        assert len(data["legs"]) == 2
+        assert data["stake"] == 25
+        assert "_id" not in data  # Mongo ObjectId must be excluded
+        admin_session.delete(f"{BASE_URL}/api/parlays/{pid}")
+
+    def test_get_shared_increments_view_count(self, admin_session):
+        pid = self._create_parlay(admin_session)
+        share_id = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={}).json()["share_id"]
+
+        r1 = requests.get(f"{BASE_URL}/api/shared/{share_id}")
+        v1 = r1.json()["views"]
+        r2 = requests.get(f"{BASE_URL}/api/shared/{share_id}")
+        v2 = r2.json()["views"]
+        r3 = requests.get(f"{BASE_URL}/api/shared/{share_id}")
+        v3 = r3.json()["views"]
+        assert v2 == v1 + 1
+        assert v3 == v2 + 1
+        admin_session.delete(f"{BASE_URL}/api/parlays/{pid}")
+
+    def test_get_shared_parlay_not_found(self):
+        r = requests.get(f"{BASE_URL}/api/shared/nonexistent_share_xyz123")
+        assert r.status_code == 404
+
+    def test_copy_shared_parlay_authenticated(self, admin_session):
+        # Create + share
+        pid = self._create_parlay(admin_session)
+        share_id = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={}).json()["share_id"]
+
+        # Get baseline copy count
+        baseline = requests.get(f"{BASE_URL}/api/shared/{share_id}").json()["copies"]
+
+        r = admin_session.post(f"{BASE_URL}/api/shared/{share_id}/copy", json={})
+        assert r.status_code == 200, r.text
+        new_parlay = r.json()
+        assert "id" in new_parlay
+        assert new_parlay["copied_from"] == share_id
+        assert len(new_parlay["legs"]) == 2
+        assert new_parlay["status"] == "pending"
+        assert new_parlay["name"].startswith("Copied:")
+        assert "_id" not in new_parlay
+
+        # Verify copy count incremented
+        after = requests.get(f"{BASE_URL}/api/shared/{share_id}").json()["copies"]
+        # +1 for the copy, +1 for this GET incrementing views... copies should be baseline+1
+        assert after == baseline + 1
+
+        # Verify new parlay exists in user's parlays
+        parlays = admin_session.get(f"{BASE_URL}/api/parlays").json()
+        ids = [p["id"] for p in parlays]
+        assert new_parlay["id"] in ids
+
+        # Cleanup
+        admin_session.delete(f"{BASE_URL}/api/parlays/{new_parlay['id']}")
+        admin_session.delete(f"{BASE_URL}/api/parlays/{pid}")
+
+    def test_copy_shared_parlay_unauthenticated(self, admin_session):
+        pid = self._create_parlay(admin_session)
+        share_id = admin_session.post(f"{BASE_URL}/api/parlays/{pid}/share", json={}).json()["share_id"]
+
+        r = requests.post(f"{BASE_URL}/api/shared/{share_id}/copy", json={})
+        assert r.status_code == 401
+        admin_session.delete(f"{BASE_URL}/api/parlays/{pid}")
+
+    def test_copy_shared_parlay_not_found(self, admin_session):
+        r = admin_session.post(f"{BASE_URL}/api/shared/nonexistent_share_xyz/copy", json={})
+        assert r.status_code == 404
+
+    def test_existing_seed_shared_parlay(self):
+        """Verify the pre-existing shared parlay QmwbpKZluH8 is accessible publicly."""
+        r = requests.get(f"{BASE_URL}/api/shared/QmwbpKZluH8")
+        if r.status_code == 404:
+            pytest.skip("Seed shared parlay QmwbpKZluH8 does not exist in this env")
+        assert r.status_code == 200
+        data = r.json()
+        assert data["share_id"] == "QmwbpKZluH8"
+        assert "legs" in data
+
+
 # ============ BET SLIP TESTS ============
 class TestBets:
     def test_create_bet_slip(self, admin_session):
