@@ -42,6 +42,62 @@ function ParlayItem({ parlay, onDelete, onShare }) {
   );
 }
 
+function PropEventCard({ event, book, propLabels, addLeg, formatOdds }) {
+  const [activeMarket, setActiveMarket] = useState(book.markets?.[0]?.key || 'player_points');
+  const currentMarket = book.markets?.find(m => m.key === activeMarket);
+
+  return (
+    <div className="bg-[#141414] border border-[#262626] p-4" data-testid={`props-event-${event.id}`}>
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <span className="text-xs uppercase tracking-[0.2em] text-[#00FF66] font-bold">PLAYER PROPS</span>
+          <p className="font-bold text-sm mt-1">{event.away_team} @ {event.home_team}</p>
+        </div>
+        <span className="text-xs text-[#A1A1AA] bg-[#0A0A0A] border border-[#262626] px-2 py-1">via {book.title}</span>
+      </div>
+
+      {/* Market Sub-Tabs */}
+      <div className="flex gap-1 mb-3 flex-wrap">
+        {book.markets?.map(market => (
+          <button
+            key={market.key}
+            onClick={() => setActiveMarket(market.key)}
+            className={`px-3 py-1.5 text-xs font-bold uppercase transition-all ${
+              activeMarket === market.key
+                ? 'bg-[#00FF66] text-black'
+                : 'bg-[#0A0A0A] border border-[#262626] text-[#A1A1AA] hover:border-[#00FF66]'
+            }`}
+          >
+            {propLabels[market.key] || market.key}
+          </button>
+        ))}
+      </div>
+
+      {/* Prop Outcomes */}
+      {currentMarket && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+          {currentMarket.outcomes?.map((o, idx) => (
+            <button
+              key={`${o.description}-${o.name}-${idx}`}
+              onClick={() => addLeg(event, currentMarket.key, o)}
+              data-testid={`add-prop-${currentMarket.key}-${idx}`}
+              className="bg-[#0A0A0A] border border-[#262626] hover:border-[#00FF66] transition-all px-3 py-2 text-left flex items-center justify-between"
+            >
+              <div className="flex-1 min-w-0">
+                <span className="text-xs text-white font-medium truncate block">{o.description}</span>
+                <span className="text-xs text-[#A1A1AA]">{o.name} {o.point}</span>
+              </div>
+              <span className={`font-mono text-sm font-bold ml-2 ${o.price > 0 ? 'text-[#00FF66]' : 'text-white'}`}>
+                {formatOdds(o.price)}
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ParlayBuilderPage() {
   const [odds, setOdds] = useState([]);
   const [parlayLegs, setParlayLegs] = useState([]);
@@ -344,41 +400,7 @@ export default function ParlayBuilderPage() {
                   };
 
                   return (
-                    <div key={event.id} className="bg-[#141414] border border-[#262626] p-4" data-testid={`props-event-${event.id}`}>
-                      <div className="flex items-center justify-between mb-3">
-                        <div>
-                          <span className="text-xs uppercase tracking-[0.2em] text-[#00FF66] font-bold">PLAYER PROPS</span>
-                          <p className="font-bold text-sm mt-1">{event.away_team} @ {event.home_team}</p>
-                        </div>
-                        <span className="text-xs text-[#A1A1AA]">via {book.title}</span>
-                      </div>
-
-                      {book.markets?.map(market => (
-                        <div key={market.key} className="mb-4">
-                          <p className="text-xs uppercase tracking-[0.15em] text-[#007AFF] font-bold mb-2 border-b border-[#262626] pb-1">
-                            {PROP_LABELS[market.key] || market.key}
-                          </p>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
-                            {market.outcomes?.map((o, idx) => (
-                              <button
-                                key={`${o.description}-${o.name}-${idx}`}
-                                onClick={() => addLeg(event, market.key, o)}
-                                data-testid={`add-prop-${market.key}-${idx}`}
-                                className="bg-[#0A0A0A] border border-[#262626] hover:border-[#00FF66] transition-all px-3 py-2 text-left flex items-center justify-between"
-                              >
-                                <div className="flex-1 min-w-0">
-                                  <span className="text-xs text-white font-medium truncate block">{o.description}</span>
-                                  <span className="text-xs text-[#A1A1AA]">{o.name} {o.point}</span>
-                                </div>
-                                <span className={`font-mono text-sm font-bold ml-2 ${o.price > 0 ? 'text-[#00FF66]' : 'text-white'}`}>
-                                  {formatOdds(o.price)}
-                                </span>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
+                    <PropEventCard key={event.id} event={event} book={book} propLabels={PROP_LABELS} addLeg={addLeg} formatOdds={formatOdds} />
                   );
                 })
               )}
