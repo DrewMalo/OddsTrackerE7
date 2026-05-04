@@ -28,6 +28,7 @@ export default function SharedParlayPage() {
     try {
       const res = await axios.get(`${API}/api/shared/${shareId}`);
       setParlay(res.data);
+      document.title = `${res.data.parlay_name} | Parlay Pro`;
     } catch (err) {
       setError('Parlay not found or link has expired.');
     } finally {
@@ -36,7 +37,9 @@ export default function SharedParlayPage() {
   };
 
   const copyLink = () => {
-    navigator.clipboard.writeText(window.location.href);
+    try {
+      navigator.clipboard.writeText(window.location.href);
+    } catch { /* clipboard not available */ }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

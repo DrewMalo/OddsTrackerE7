@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import axios from 'axios';
 import { Lightning, Trash, Plus, ShareNetwork, Check } from '@phosphor-icons/react';
+import { toast } from 'sonner';
 
 const API = process.env.REACT_APP_BACKEND_URL;
 
@@ -110,9 +111,11 @@ export default function ParlayBuilderPage() {
         legs: parlayLegs,
         stake: parseFloat(stake)
       }, { withCredentials: true });
+      toast.success('Parlay placed!', { description: `$${stake} stake, potential payout: $${potentialPayout}` });
       setParlayLegs([]);
       fetchParlays();
     } catch (err) {
+      toast.error('Failed to place parlay');
       console.error(err);
     }
   };
@@ -130,9 +133,13 @@ export default function ParlayBuilderPage() {
     try {
       const res = await axios.post(`${API}/api/parlays/${id}/share`, {}, { withCredentials: true });
       const shareUrl = `${window.location.origin}/shared/${res.data.share_id}`;
-      navigator.clipboard.writeText(shareUrl);
+      try {
+        await navigator.clipboard.writeText(shareUrl);
+      } catch { /* clipboard not available in some contexts */ }
+      toast.success('Share link copied to clipboard!', { description: shareUrl });
       return res.data.share_id;
     } catch (err) {
+      toast.error('Failed to share parlay');
       console.error(err);
       return null;
     }

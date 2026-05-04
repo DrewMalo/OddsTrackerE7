@@ -65,3 +65,13 @@ Subscription-based website for sports betting analytics with parlay builder, bet
 1. User profile settings page
 2. Bet result push notifications
 3. Share parlay feature for viral growth
+
+### Phase 3 (2026-05-04)
+- Share Parlay feature with unique public links
+- Public /shared/:shareId page viewable without auth
+- Copy parlay to your account (authenticated users)
+- Share button with toast notification in Parlay Builder
+- View & copy counters on shared parlays
+- Sign-up CTA for viral acquisition on shared pages
+- Open Graph meta tags for social sharing
+- Dynamic document title on shared pages
